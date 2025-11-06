@@ -114,10 +114,34 @@ extern "C"
     // Shuts down the hand tracking device and releases resources.
     ISAACSIM_HANDTRACKER_API void IsaacSimHandTracker_Shutdown(void);
 
+    // Sends hand tracker data (positions and rotations) to MANUS Core.
+    // Each hand can have one or more trackers (typically one wrist tracker per hand).
+    // left_hand_positions: array of 3D positions [x, y, z] for left hand trackers (left_tracker_count * 3 floats)
+    // left_hand_rotations: array of quaternion rotations [w, x, y, z] for left hand trackers (left_tracker_count * 4
+    // floats) right_hand_positions: array of 3D positions [x, y, z] for right hand trackers (right_tracker_count * 3
+    // floats) right_hand_rotations: array of quaternion rotations [w, x, y, z] for right hand trackers
+    // (right_tracker_count * 4 floats) Returns true on success, false on failure.
+    ISAACSIM_HANDTRACKER_API bool IsaacSimHandTracker_SendData(const float* left_hand_positions,
+                                                               int left_positions_count,
+                                                               const float* left_hand_rotations,
+                                                               int left_rotations_count,
+                                                               const float* right_hand_positions,
+                                                               int right_positions_count,
+                                                               const float* right_hand_rotations,
+                                                               int right_rotations_count);
+
     // Optional function pointer typedefs for dynamic loading via dlsym/GetProcAddress.
     typedef bool (*IsaacSimHandTracker_Initialize_Func)(void);
     typedef bool (*IsaacSimHandTracker_GetData_Func)(IsaacSimHandJointPose* out_joint_poses, int out_joint_pose_count);
     typedef void (*IsaacSimHandTracker_Shutdown_Func)(void);
+    typedef bool (*IsaacSimHandTracker_SendData_Func)(const float* left_hand_positions,
+                                                      int left_positions_count,
+                                                      const float* left_hand_rotations,
+                                                      int left_rotations_count,
+                                                      const float* right_hand_positions,
+                                                      int right_positions_count,
+                                                      const float* right_hand_rotations,
+                                                      int right_rotations_count);
 
 #ifdef __cplusplus
 } // extern "C"

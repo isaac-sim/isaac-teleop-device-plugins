@@ -50,6 +50,15 @@ public:
     std::unordered_map<std::string, std::vector<float>> get_glove_data();
     void cleanup();
 
+    // Send hand tracker data (positions and rotations) to MANUS Core
+    // Each tracker is one wrist (left or right)
+    // positions: array of 3D positions [x, y, z] for trackers
+    // rotations: array of quaternion rotations [w, x, y, z] for trackers
+    void send_hand_tracker_data(const std::vector<float>& left_hand_positions,
+                                const std::vector<float>& left_hand_rotations,
+                                const std::vector<float>& right_hand_positions,
+                                const std::vector<float>& right_hand_rotations);
+
 private:
     static IsaacSimManusTracker* s_instance;
     static std::mutex s_instance_mutex;

@@ -153,6 +153,59 @@ struct ManusHandTrackingPlugin
             to_cleanup->cleanup();
         }
     }
+
+    static bool SendData(const float* left_hand_positions,
+                         int left_positions_count,
+                         const float* left_hand_rotations,
+                         int left_rotations_count,
+                         const float* right_hand_positions,
+                         int right_positions_count,
+                         const float* right_hand_rotations,
+                         int right_rotations_count)
+    {
+        if (!left_hand_positions || !left_hand_rotations || !right_hand_positions || !right_hand_rotations)
+        {
+            std::cerr << "SendData: invalid input - null pointers provided" << std::endl;
+            return false;
+        }
+
+        if (left_positions_count <= 0 || left_rotations_count <= 0 || right_positions_count <= 0 ||
+            right_rotations_count <= 0)
+        {
+            std::cerr << "SendData: invalid input - non-positive counts provided" << std::endl;
+            return false;
+        }
+
+        IsaacSimManusTracker* tracker = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(g_tracker_mutex);
+            tracker = g_tracker_instance.get();
+        }
+
+        if (!tracker)
+        {
+            std::cerr << "SendData: tracker not initialized" << std::endl;
+            return false;
+        }
+
+        try
+        {
+            // Convert C arrays to std::vector
+            std::vector<float> left_pos(left_hand_positions, left_hand_positions + left_positions_count);
+            std::vector<float> left_rot(left_hand_rotations, left_hand_rotations + left_rotations_count);
+            std::vector<float> right_pos(right_hand_positions, right_hand_positions + right_positions_count);
+            std::vector<float> right_rot(right_hand_rotations, right_hand_rotations + right_rotations_count);
+
+            // Call the C++ implementation
+            tracker->send_hand_tracker_data(left_pos, left_rot, right_pos, right_rot);
+            return true;
+        }
+        catch (const std::exception& e)
+        {
+            std::cerr << "SendData: exception - " << e.what() << std::endl;
+            return false;
+        }
+    }
 };
 
 namespace isaacsim
@@ -301,6 +354,14 @@ void IsaacSimManusTracker::ConnectToGloves()
         {
             std::cerr << "Failed to connect to host (attempt " << attempts << "/" << max_attempts << ")" << std::endl;
             std::this_thread::sleep_for(retry_delay);
+            continue;
+        }
+
+        //Set Raw Skeleton hand motion to use the incoming tracker data
+        if (const auto handmotion_result = CoreSdk_SetRawSkeletonHandMotion(HandMotion::HandMotion_Tracker);
+            handmotion_result != SDKReturnCode::SDKReturnCode_Success)
+        {
+            std::cerr << "Failed to set raw skeleton hand motion" << std::endl;
             continue;
         }
 
@@ -462,6 +523,121 @@ void IsaacSimManusTracker::OnErgonomicsStream(const ErgonomicsStream* ergonomics
             float value = ergonomics_stream->data[i].data[j];
             s_instance->output_map[angle_key].push_back(value);
         }
+    }
+}
+
+void IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left_hand_positions,
+                                                   const std::vector<float>& left_hand_rotations,
+                                                   const std::vector<float>& right_hand_positions,
+                                                   const std::vector<float>& right_hand_rotations)
+{
+    // Validate input sizes
+    if (left_hand_positions.empty() || left_hand_rotations.empty() || right_hand_positions.empty() ||
+        right_hand_rotations.empty())
+    {
+        std::cerr << "send_hand_tracker_data: invalid input - empty hand data arrays" << std::endl;
+        return;
+    }
+
+    // Calculate number of trackers for each hand (positions are 3 floats per tracker)
+    const int left_tracker_count = static_cast<int>(left_hand_positions.size() / 3);
+    const int right_tracker_count = static_cast<int>(right_hand_positions.size() / 3);
+
+    // Validate rotation counts (rotations are 4 floats per tracker: w, x, y, z)
+    if (left_hand_rotations.size() != left_tracker_count * 4)
+    {
+        std::cerr << "send_hand_tracker_data: left hand rotation data size mismatch" << std::endl;
+        return;
+    }
+
+    if (right_hand_rotations.size() != right_tracker_count * 4)
+    {
+        std::cerr << "send_hand_tracker_data: right hand rotation data size mismatch" << std::endl;
+        return;
+    }
+
+    // Allocate array for all trackers
+    const int total_tracker_count = left_tracker_count + right_tracker_count;
+    std::vector<TrackerData> tracker_data_array(total_tracker_count);
+
+    // Configure left hand trackers
+    for (int i = 0; i < left_tracker_count; ++i)
+    {
+        TrackerData& t_Data = tracker_data_array[i];
+
+        // Set tracker ID for left hand
+        snprintf(t_Data.trackerId.id, sizeof(t_Data.trackerId.id), "L_Hand_%d", i);
+
+        // Set position
+        ManusVec3 position;
+        position.x = left_hand_positions[i * 3 + 0];
+        position.y = left_hand_positions[i * 3 + 1];
+        position.z = left_hand_positions[i * 3 + 2];
+        t_Data.position = position;
+
+        // Set rotation (w, x, y, z)
+        ManusQuaternion rotation;
+        rotation.w = left_hand_rotations[i * 4 + 0];
+        rotation.x = left_hand_rotations[i * 4 + 1];
+        rotation.y = left_hand_rotations[i * 4 + 2];
+        rotation.z = left_hand_rotations[i * 4 + 3];
+        t_Data.rotation = rotation;
+
+        // Set tracking quality
+        t_Data.quality = TrackingQuality_Trackable;
+        t_Data.trackerType = TrackerType_LeftHand;
+        t_Data.trackedPoint = TrackedPoint_Joint;
+    }
+
+    // Configure right hand trackers
+    for (int i = 0; i < right_tracker_count; ++i)
+    {
+        TrackerData& t_Data = tracker_data_array[left_tracker_count + i];
+
+        // Set tracker ID for right hand
+        snprintf(t_Data.trackerId.id, sizeof(t_Data.trackerId.id), "R_Hand_%d", i);
+
+        // Set position
+        ManusVec3 position;
+        position.x = right_hand_positions[i * 3 + 0];
+        position.y = right_hand_positions[i * 3 + 1];
+        position.z = right_hand_positions[i * 3 + 2];
+        t_Data.position = position;
+
+        // Set rotation (w, x, y, z)
+        ManusQuaternion rotation;
+        rotation.w = right_hand_rotations[i * 4 + 0];
+        rotation.x = right_hand_rotations[i * 4 + 1];
+        rotation.y = right_hand_rotations[i * 4 + 2];
+        rotation.z = right_hand_rotations[i * 4 + 3];
+        t_Data.rotation = rotation;
+
+        // Set tracking quality
+        t_Data.quality = TrackingQuality_Trackable;
+        t_Data.trackerType = TrackerType_RightHand;
+        t_Data.trackedPoint = TrackedPoint_Joint;
+    }
+
+    // Send trackers to Manus Core
+    try
+    {
+        const SDKReturnCode result = CoreSdk_SendDataForTrackers(tracker_data_array.data(), total_tracker_count);
+
+        if (result != SDKReturnCode::SDKReturnCode_Success)
+        {
+            std::cerr << "send_hand_tracker_data: failed to send tracker data to Manus Core, error code: "
+                      << static_cast<int>(result) << std::endl;
+        }
+        else
+        {
+            // Uncomment for debug logging:
+            // std::cout << "send_hand_tracker_data: successfully sent " << total_tracker_count
+            //           << " trackers to Manus Core" << std::endl;
+        }
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << "send_hand_tracker_data: exception caught - " << e.what() << std::endl;
     }
 }
 

@@ -16,18 +16,29 @@
 #include "isaac-handtracking-plugin/IsaacSimHandTrackerCAPI.h"
 #include "isaac-handtracking-plugin/IsaacSimHandTrackerRegistration.hpp"
 
+#include <iostream>
 #include <mutex>
+#include <vector>
 
 namespace
 {
 using InitializeFunc = bool (*)(void);
 using GetDataFunc = bool (*)(IsaacSimHandJointPose* out_joint_poses, int out_joint_pose_count);
 using ShutdownFunc = void (*)(void);
+using SendDataFunc = bool (*)(const float* left_hand_positions,
+                              int left_positions_count,
+                              const float* left_hand_rotations,
+                              int left_rotations_count,
+                              const float* right_hand_positions,
+                              int right_positions_count,
+                              const float* right_hand_rotations,
+                              int right_rotations_count);
 
 std::mutex g_mutex;
 InitializeFunc g_initialize_ptr = nullptr;
 GetDataFunc g_get_data_ptr = nullptr;
 ShutdownFunc g_shutdown_ptr = nullptr;
+SendDataFunc g_send_data_ptr = nullptr;
 } // namespace
 
 namespace IsaacSimHandTracker
@@ -79,6 +90,25 @@ extern "C"
         {
             f();
         }
+    }
+
+    ISAACSIM_HANDTRACKER_API bool IsaacSimHandTracker_SendData(const float* left_hand_positions,
+                                                               int left_positions_count,
+                                                               const float* left_hand_rotations,
+                                                               int left_rotations_count,
+                                                               const float* right_hand_positions,
+                                                               int right_positions_count,
+                                                               const float* right_hand_rotations,
+                                                               int right_rotations_count)
+    {
+        SendDataFunc f;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            f = g_send_data_ptr;
+        }
+        return f ? f(left_hand_positions, left_positions_count, left_hand_rotations, left_rotations_count,
+                     right_hand_positions, right_positions_count, right_hand_rotations, right_rotations_count)
+               : false;
     }
 
 } // extern "C"
