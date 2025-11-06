@@ -556,6 +556,37 @@ void IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left
         return;
     }
 
+    // Log incoming wrist data
+    std::cout << "=== Incoming Wrist Data ===" << std::endl;
+    std::cout << "Left hand trackers: " << left_tracker_count << std::endl;
+    for (int i = 0; i < left_tracker_count; ++i)
+    {
+        std::cout << "  L_Hand_" << i << " Position: ["
+                  << left_hand_positions[i * 3 + 0] << ", "
+                  << left_hand_positions[i * 3 + 1] << ", "
+                  << left_hand_positions[i * 3 + 2] << "]" << std::endl;
+        std::cout << "  L_Hand_" << i << " Rotation: ["
+                  << left_hand_rotations[i * 4 + 0] << ", "
+                  << left_hand_rotations[i * 4 + 1] << ", "
+                  << left_hand_rotations[i * 4 + 2] << ", "
+                  << left_hand_rotations[i * 4 + 3] << "]" << std::endl;
+    }
+
+    std::cout << "Right hand trackers: " << right_tracker_count << std::endl;
+    for (int i = 0; i < right_tracker_count; ++i)
+    {
+        std::cout << "  R_Hand_" << i << " Position: ["
+                  << right_hand_positions[i * 3 + 0] << ", "
+                  << right_hand_positions[i * 3 + 1] << ", "
+                  << right_hand_positions[i * 3 + 2] << "]" << std::endl;
+        std::cout << "  R_Hand_" << i << " Rotation: ["
+                  << right_hand_rotations[i * 4 + 0] << ", "
+                  << right_hand_rotations[i * 4 + 1] << ", "
+                  << right_hand_rotations[i * 4 + 2] << ", "
+                  << right_hand_rotations[i * 4 + 3] << "]" << std::endl;
+    }
+    std::cout << "===========================" << std::endl;
+
     // Allocate array for all trackers
     const int total_tracker_count = left_tracker_count + right_tracker_count;
     std::vector<TrackerData> tracker_data_array(total_tracker_count);
@@ -630,9 +661,8 @@ void IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left
         }
         else
         {
-            // Uncomment for debug logging:
-            // std::cout << "send_hand_tracker_data: successfully sent " << total_tracker_count
-            //           << " trackers to Manus Core" << std::endl;
+            std::cout << "send_hand_tracker_data: successfully sent " << total_tracker_count
+                      << " tracker(s) to Manus Core" << std::endl;
         }
     }
     catch (const std::exception& e)
