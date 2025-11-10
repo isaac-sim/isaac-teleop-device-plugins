@@ -54,7 +54,8 @@ public:
     // Each tracker is one wrist (left or right)
     // positions: array of 3D positions [x, y, z] for trackers
     // rotations: array of quaternion rotations [w, x, y, z] for trackers
-    void send_hand_tracker_data(const std::vector<float>& left_hand_positions,
+    // Returns true if data was successfully sent, false if validation failed
+    bool send_hand_tracker_data(const std::vector<float>& left_hand_positions,
                                 const std::vector<float>& left_hand_rotations,
                                 const std::vector<float>& right_hand_positions,
                                 const std::vector<float>& right_hand_rotations);
@@ -66,6 +67,7 @@ private:
     // ManusSDK specific members
     void RegisterCallbacks();
     void ConnectToGloves();
+    void SetTrackerOffsets(uint32_t user_id);
     void DisconnectFromGloves();
 
     // Callback functions

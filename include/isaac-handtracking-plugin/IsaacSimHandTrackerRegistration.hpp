@@ -26,18 +26,28 @@ namespace detail
 using InitializeFunc = bool (*)(void);
 using GetDataFunc = bool (*)(IsaacSimHandJointPose* out_joint_poses, int out_joint_pose_count);
 using ShutdownFunc = void (*)(void);
+using SendDataFunc = bool (*)(const float* left_hand_positions,
+                              int left_positions_count,
+                              const float* left_hand_rotations,
+                              int left_rotations_count,
+                              const float* right_hand_positions,
+                              int right_positions_count,
+                              const float* right_hand_rotations,
+                              int right_rotations_count);
 
 // Implemented in the library; binds the C entry points to these function pointers.
 __attribute__((visibility("default"))) void Register(InitializeFunc initialize_func,
                                                      GetDataFunc get_data_func,
-                                                     ShutdownFunc shutdown_func) noexcept;
+                                                     ShutdownFunc shutdown_func,
+                                                     SendDataFunc send_data_func = nullptr) noexcept;
 
 template <typename Implementation>
 struct Registrar
 {
     Registrar()
     {
-        Register(&Registrar::InitializeThunk, &Registrar::GetDataThunk, &Registrar::ShutdownThunk);
+        Register(&Registrar::InitializeThunk, &Registrar::GetDataThunk, &Registrar::ShutdownThunk,
+                 &Registrar::SendDataThunk);
     }
 
     static bool InitializeThunk()
@@ -54,6 +64,20 @@ struct Registrar
     {
         Implementation::Shutdown();
     }
+
+    static bool SendDataThunk(const float* left_hand_positions,
+                              int left_positions_count,
+                              const float* left_hand_rotations,
+                              int left_rotations_count,
+                              const float* right_hand_positions,
+                              int right_positions_count,
+                              const float* right_hand_rotations,
+                              int right_rotations_count)
+    {
+        return Implementation::SendData(left_hand_positions, left_positions_count, left_hand_rotations,
+                                        left_rotations_count, right_hand_positions, right_positions_count,
+                                        right_hand_rotations, right_rotations_count);
+    }
 };
 } // namespace detail
 } // namespace IsaacSimHandTracker
@@ -62,6 +86,7 @@ struct Registrar
 //   static bool Initialize();
 //   static bool GetData(IsaacSimHandJointPose*, int);
 //   static void Shutdown();
+//   static bool SendData(const float*, int, const float*, int, const float*, int, const float*, int);
 #    define ISAACSIM_HANDTRACKER_REGISTER(ImplType)                                                                    \
         static ::IsaacSimHandTracker::detail::Registrar<ImplType> g_isaacsim_handtracker_registrar_instance_;
 

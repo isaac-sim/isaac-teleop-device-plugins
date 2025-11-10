@@ -45,12 +45,14 @@ namespace IsaacSimHandTracker
 {
 namespace detail
 {
-void Register(InitializeFunc initialize_func, GetDataFunc get_data_func, ShutdownFunc shutdown_func) noexcept
+void Register(InitializeFunc initialize_func, GetDataFunc get_data_func, ShutdownFunc shutdown_func,
+              SendDataFunc send_data_func) noexcept
 {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_initialize_ptr = initialize_func;
     g_get_data_ptr = get_data_func;
     g_shutdown_ptr = shutdown_func;
+    g_send_data_ptr = send_data_func;
 }
 } // namespace detail
 } // namespace IsaacSimHandTracker

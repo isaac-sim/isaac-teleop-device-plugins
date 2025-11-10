@@ -97,6 +97,31 @@ int main(int argc, char** argv)
     IsaacSimHandJointPose* buffer = new IsaacSimHandJointPose[pose_count];
 
     std::cout << "Press Ctrl+C to stop. Printing ALL joints for both hands." << std::endl;
+    std::cout << "Sending mock wrist tracker data to MANUS Core..." << std::endl;
+
+    // Prepare mock wrist tracker data (1 tracker per hand: left wrist and right wrist)
+    // Position: [x, y, z] in meters
+    // Rotation: [w, x, y, z] quaternion
+    float left_wrist_position[] = { 0.1f, 0.0f, 0.5f };      // Left wrist position
+    float left_wrist_rotation[] = { 0.7071f, 0.0f, 0.7071f, 0.0f };  // 90 degree rotation around y-axis
+
+    float right_wrist_position[] = { -0.1f, 0.0f, 0.5f };    // Right wrist position
+    float right_wrist_rotation[] = { 0.7071f, 0.0f, -0.7071f, 0.0f }; // 90 degree rotation around y-axis
+
+    // Send the mock data to MANUS Core
+    if (!IsaacSimHandTracker_SendData(
+        left_wrist_position, 3,   // left positions (1 tracker * 3 floats)
+        left_wrist_rotation, 4,   // left rotations (1 tracker * 4 floats)
+        right_wrist_position, 3,  // right positions (1 tracker * 3 floats)
+        right_wrist_rotation, 4   // right rotations (1 tracker * 4 floats)
+    ))
+    {
+        std::cerr << "Warning: Failed to send mock wrist data to MANUS Core" << std::endl;
+    }
+    else
+    {
+        std::cout << "Successfully sent mock wrist tracker data" << std::endl;
+    }
 
     int frame = 0;
     while (!g_should_exit)
