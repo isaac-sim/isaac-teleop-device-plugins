@@ -503,6 +503,11 @@ void IsaacSimManusTracker::OnSkeletonStream(const SkeletonStreamInfo* skeleton_s
             continue;
         }
 
+        // Invert wrist transform to match expected coordinate system
+        // calculate inverse of quaternion wxyz
+        // inverse of { 0.49999997f, -0.49999997f, 0.49999997f, 0.49999997f } is:
+        ManusQuaternion quat_inverse = { 0.49999997f, 0.49999997f, -0.49999997f, -0.49999997f };
+
         std::string prefix = is_left_glove ? "left" : "right";
 
         // Store position data (3 floats per node: x, y, z)
@@ -520,11 +525,35 @@ void IsaacSimManusTracker::OnSkeletonStream(const SkeletonStreamInfo* skeleton_s
             s_instance->output_map[pos_key][j * 3 + 1] = position.y;
             s_instance->output_map[pos_key][j * 3 + 2] = position.z;
 
-            const auto& orientation = nodes[j].transform.rotation;
-            s_instance->output_map[orient_key][j * 4 + 0] = orientation.w;
-            s_instance->output_map[orient_key][j * 4 + 1] = orientation.x;
-            s_instance->output_map[orient_key][j * 4 + 2] = orientation.y;
-            s_instance->output_map[orient_key][j * 4 + 3] = orientation.z;
+            const auto orientation = nodes[j].transform.rotation;
+            
+            float result_w, result_x, result_y, result_z;
+            result_w = orientation.w;
+            result_x = orientation.x;
+            result_y = orientation.y;
+            result_z = orientation.z;
+
+            if(j == 0) // Wrist node
+            {
+                // Apply inverse quaternion rotation to match expected coordinate system
+                // Quaternion multiplication: orientation * quat_inverse
+                // q1 * q2 = [w1*w2 - x1*x2 - y1*y2 - z1*z2,
+                //            w1*x2 + x1*w2 + y1*z2 - z1*y2,
+                //            w1*y2 - x1*z2 + y1*w2 + z1*x2,
+                //            w1*z2 + x1*y2 - y1*x2 + z1*w2]
+                float q1_w = orientation.w, q1_x = orientation.x, q1_y = orientation.y, q1_z = orientation.z;
+                float q2_w = quat_inverse.w, q2_x = quat_inverse.x, q2_y = quat_inverse.y, q2_z = quat_inverse.z;
+                
+                result_w = q1_w*q2_w - q1_x*q2_x - q1_y*q2_y - q1_z*q2_z;
+                result_x = q1_w*q2_x + q1_x*q2_w + q1_y*q2_z - q1_z*q2_y;
+                result_y = q1_w*q2_y - q1_x*q2_z + q1_y*q2_w + q1_z*q2_x;
+                result_z = q1_w*q2_z + q1_x*q2_y - q1_y*q2_x + q1_z*q2_w;
+            }
+            
+            s_instance->output_map[orient_key][j * 4 + 0] = result_w;
+            s_instance->output_map[orient_key][j * 4 + 1] = result_x;
+            s_instance->output_map[orient_key][j * 4 + 2] = result_y;
+            s_instance->output_map[orient_key][j * 4 + 3] = result_z;
         }
     }
 }
