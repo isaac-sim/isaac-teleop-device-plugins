@@ -142,9 +142,34 @@ struct ManusHandTrackingPlugin
                 const int out_index = hand_index * ISAACSIM_HAND_JOINT_COUNT + joint_index;
                 if (joint_index < available)
                 {
-                    out_joint_poses[out_index].position[0] = (*pos)[joint_index * 3 + 0];
-                    out_joint_poses[out_index].position[1] = (*pos)[joint_index * 3 + 1];
-                    out_joint_poses[out_index].position[2] = (*pos)[joint_index * 3 + 2];
+                    // For wrist joint (index 0), use tracker position if available
+                    if (joint_index == 0)
+                    {
+                        std::lock_guard<std::mutex> tracker_lock(tracker->tracker_wrist_mutex);
+                        const auto& tracker_pos = (hand_index == 0) ? tracker->left_tracker_wrist_pos 
+                                                                    : tracker->right_tracker_wrist_pos;
+                        if (!tracker_pos.empty())
+                        {
+                            // Use tracker wrist position
+                            out_joint_poses[out_index].position[0] = tracker_pos[0];
+                            out_joint_poses[out_index].position[1] = tracker_pos[1];
+                            out_joint_poses[out_index].position[2] = tracker_pos[2];
+                        }
+                        else
+                        {
+                            // Fallback to glove position
+                            out_joint_poses[out_index].position[0] = (*pos)[joint_index * 3 + 0];
+                            out_joint_poses[out_index].position[1] = (*pos)[joint_index * 3 + 1];
+                            out_joint_poses[out_index].position[2] = (*pos)[joint_index * 3 + 2];
+                        }
+                    }
+                    else
+                    {
+                        // For finger joints, use glove position
+                        out_joint_poses[out_index].position[0] = (*pos)[joint_index * 3 + 0];
+                        out_joint_poses[out_index].position[1] = (*pos)[joint_index * 3 + 1];
+                        out_joint_poses[out_index].position[2] = (*pos)[joint_index * 3 + 2];
+                    }
                     out_joint_poses[out_index].orientation[0] = (*orient)[joint_index * 4 + 1];
                     out_joint_poses[out_index].orientation[1] = (*orient)[joint_index * 4 + 2];
                     out_joint_poses[out_index].orientation[2] = (*orient)[joint_index * 4 + 3];
@@ -437,6 +462,7 @@ void IsaacSimManusTracker::SetTrackerOffsets(uint32_t user_id)
     TrackerOffset left_offset;
     left_offset.translation = { 0.0f, 0.0f, 0.0f };  // No translation offset
     left_offset.rotation = { 0.49999997f, -0.49999997f, 0.49999997f, 0.49999997f }; 
+    //left_offset.rotation = { 1.0f, 0.0f, 0.0f, 0.0f };
     left_offset.entryType = TrackerOffsetType::TrackerOffsetType_LeftHandTrackerToCasing;
 
     SDKReturnCode left_result = CoreSdk_SetTrackerOffset(user_id, &left_offset);
@@ -454,6 +480,7 @@ void IsaacSimManusTracker::SetTrackerOffsets(uint32_t user_id)
     TrackerOffset right_offset;
     right_offset.translation = { 0.0f, 0.0f, 0.0f };  // No translation offset
     right_offset.rotation = { 0.49999997f, -0.49999997f, 0.49999997f, 0.49999997f }; 
+    //right_offset.rotation = { 1.0f, 0.0f, 0.0f, 0.0f };
     right_offset.entryType = TrackerOffsetType::TrackerOffsetType_RightHandTrackerToCasing;
 
     SDKReturnCode right_result = CoreSdk_SetTrackerOffset(user_id, &right_offset);
@@ -502,6 +529,7 @@ void IsaacSimManusTracker::OnSkeletonStream(const SkeletonStreamInfo* skeleton_s
             std::cerr << "Skipping data from unknown glove ID: " << glove_id << std::endl;
             continue;
         }
+        
 
         // Invert wrist transform to match expected coordinate system
         // calculate inverse of quaternion wxyz
@@ -533,7 +561,7 @@ void IsaacSimManusTracker::OnSkeletonStream(const SkeletonStreamInfo* skeleton_s
             result_y = orientation.y;
             result_z = orientation.z;
 
-            if(j == 0) // Wrist node
+            if(j == 0 || true) // Wrist joint
             {
                 // Apply inverse quaternion rotation to match expected coordinate system
                 // Quaternion multiplication: orientation * quat_inverse
@@ -547,8 +575,8 @@ void IsaacSimManusTracker::OnSkeletonStream(const SkeletonStreamInfo* skeleton_s
                 result_w = q1_w*q2_w - q1_x*q2_x - q1_y*q2_y - q1_z*q2_z;
                 result_x = q1_w*q2_x + q1_x*q2_w + q1_y*q2_z - q1_z*q2_y;
                 result_y = q1_w*q2_y - q1_x*q2_z + q1_y*q2_w + q1_z*q2_x;
-                result_z = q1_w*q2_z + q1_x*q2_y - q1_y*q2_x + q1_z*q2_w;
-            }
+                result_z = q1_w*q2_z + q1_x*q2_y - q1_y*q2_x + q1_z*q2_w;                
+            }  
             
             s_instance->output_map[orient_key][j * 4 + 0] = result_w;
             s_instance->output_map[orient_key][j * 4 + 1] = result_x;
@@ -675,48 +703,22 @@ bool IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left
         return false;
     }
 
-    // Log incoming wrist data
-    LogToFile("=== Incoming Wrist Data ===");
-    LogToFile(std::string("Left hand trackers: ") + std::to_string(left_tracker_count));
-    for (int i = 0; i < left_tracker_count; ++i)
+    // Cache tracker wrist positions for use in GetData
     {
-        char buffer[256];
-        snprintf(buffer, sizeof(buffer), "  L_Hand_%d Position: [%.6f, %.6f, %.6f]",
-                 i,
-                 left_hand_positions[i * 3 + 0],
-                 left_hand_positions[i * 3 + 1],
-                 left_hand_positions[i * 3 + 2]);
-        LogToFile(buffer);
-
-        snprintf(buffer, sizeof(buffer), "  L_Hand_%d Rotation: [%.6f, %.6f, %.6f, %.6f]",
-                 i,
-                 left_hand_rotations[i * 4 + 0],
-                 left_hand_rotations[i * 4 + 1],
-                 left_hand_rotations[i * 4 + 2],
-                 left_hand_rotations[i * 4 + 3]);
-        LogToFile(buffer);
+        std::lock_guard<std::mutex> lock(s_instance->tracker_wrist_mutex);
+        if (left_tracker_count > 0)
+        {
+            s_instance->left_tracker_wrist_pos = {
+                left_hand_positions[0], left_hand_positions[1], left_hand_positions[2]
+            };
+        }
+        if (right_tracker_count > 0)
+        {
+            s_instance->right_tracker_wrist_pos = {
+                right_hand_positions[0], right_hand_positions[1], right_hand_positions[2]
+            };
+        }
     }
-
-    LogToFile(std::string("Right hand trackers: ") + std::to_string(right_tracker_count));
-    for (int i = 0; i < right_tracker_count; ++i)
-    {
-        char buffer[256];
-        snprintf(buffer, sizeof(buffer), "  R_Hand_%d Position: [%.6f, %.6f, %.6f]",
-                 i,
-                 right_hand_positions[i * 3 + 0],
-                 right_hand_positions[i * 3 + 1],
-                 right_hand_positions[i * 3 + 2]);
-        LogToFile(buffer);
-
-        snprintf(buffer, sizeof(buffer), "  R_Hand_%d Rotation: [%.6f, %.6f, %.6f, %.6f]",
-                 i,
-                 right_hand_rotations[i * 4 + 0],
-                 right_hand_rotations[i * 4 + 1],
-                 right_hand_rotations[i * 4 + 2],
-                 right_hand_rotations[i * 4 + 3]);
-        LogToFile(buffer);
-    }
-    LogToFile("===========================");
 
     // Allocate array for all trackers
     const int total_tracker_count = left_tracker_count + right_tracker_count;
@@ -737,7 +739,7 @@ bool IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left
         position.z = left_hand_positions[i * 3 + 2];
         t_Data.position = position;
 
-        // Set rotation (w, x, y, z)
+        // Use incoming tracker rotation directly (don't use glove's wrist orientation)
         ManusQuaternion rotation;
         rotation.w = left_hand_rotations[i * 4 + 0];
         rotation.x = left_hand_rotations[i * 4 + 1];
@@ -766,7 +768,7 @@ bool IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left
         position.z = right_hand_positions[i * 3 + 2];
         t_Data.position = position;
 
-        // Set rotation (w, x, y, z)
+        // Use incoming tracker rotation directly (don't use glove's wrist orientation)
         ManusQuaternion rotation;
         rotation.w = right_hand_rotations[i * 4 + 0];
         rotation.x = right_hand_rotations[i * 4 + 1];
@@ -791,23 +793,12 @@ bool IsaacSimManusTracker::send_hand_tracker_data(const std::vector<float>& left
             snprintf(buffer, sizeof(buffer),
                      "send_hand_tracker_data: failed to send tracker data to Manus Core, error code: %d",
                      static_cast<int>(result));
-            LogToFile(buffer);
             std::cerr << buffer << std::endl;
-        }
-        else
-        {
-            char buffer[256];
-            snprintf(buffer, sizeof(buffer), "send_hand_tracker_data: successfully sent %d tracker(s) to Manus Core",
-                     total_tracker_count);
-            LogToFile(buffer);
         }
     }
     catch (const std::exception& e)
     {
-        char buffer[512];
-        snprintf(buffer, sizeof(buffer), "send_hand_tracker_data: exception caught - %s", e.what());
-        LogToFile(buffer);
-        std::cerr << buffer << std::endl;
+        std::cerr << "send_hand_tracker_data: exception caught - " << e.what() << std::endl;
         return false;
     }
     

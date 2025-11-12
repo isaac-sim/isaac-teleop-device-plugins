@@ -60,6 +60,16 @@ public:
                                 const std::vector<float>& right_hand_positions,
                                 const std::vector<float>& right_hand_rotations);
 
+    std::mutex output_map_mutex;
+    std::mutex landscape_mutex;
+    std::mutex tracker_wrist_mutex;
+    std::unordered_map<std::string, std::vector<float>> output_map;
+    std::vector<float> left_tracker_wrist_pos;  // Cache tracker wrist position [x, y, z]
+    std::vector<float> right_tracker_wrist_pos; // Cache tracker wrist position [x, y, z]
+    std::optional<uint32_t> left_glove_id;
+    std::optional<uint32_t> right_glove_id;
+    bool is_connected = false;
+
 private:
     static IsaacSimManusTracker* s_instance;
     static std::mutex s_instance_mutex;
@@ -74,13 +84,6 @@ private:
     static void OnSkeletonStream(const SkeletonStreamInfo* skeleton_stream_info);
     static void OnLandscapeStream(const Landscape* landscape);
     static void OnErgonomicsStream(const ErgonomicsStream* ergonomics_stream);
-
-    std::mutex output_map_mutex;
-    std::mutex landscape_mutex;
-    std::unordered_map<std::string, std::vector<float>> output_map;
-    std::optional<uint32_t> left_glove_id;
-    std::optional<uint32_t> right_glove_id;
-    bool is_connected = false;
 };
 
 } // namespace input_devices
