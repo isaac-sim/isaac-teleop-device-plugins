@@ -1,3 +1,7 @@
+> ## :warning: This repository is archived and no longer maintained. XR teleoperation device plugins are now developed in [Isaac Teleop](https://github.com/NVIDIA/IsaacTeleop), the unified framework for sim & real robot teleoperation. Please use that repository going forward.
+
+<br>
+
 ## IsaacSim XR Teleop Device Plugins — Hand Tracking (Manus example)
 
 This repository provides a Linux-only plugin framework that bridges the Isaac Sim Hand Tracking C API to vendor SDKs. It includes:
